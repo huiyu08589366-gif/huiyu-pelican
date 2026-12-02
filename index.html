@@ -386,7 +386,9 @@ try { await Promise.race([document.fonts.load('700 92px "Noto Sans SC"', '拉面
 const E = id => document.getElementById(id);
 const canvas = E('c');
 let renderer;
-const MOB = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+/* 高清优先：普通屏以 1.5 倍超采样渲染再缩小，视网膜屏用原生 2 倍 */
+const HDPR = () => { const d = devicePixelRatio || 1; return Math.min(2, Math.max(1, d < 1.5 && !MOB ? d * 1.5 : d)); };
+const MOB = (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) || Math.min(screen.width, screen.height) < 500;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOB, powerPreference: 'high-performance' }); }
 catch (e) { E('err').style.display = 'grid'; E('dock').style.display = 'none'; throw e; }
 
@@ -508,7 +510,7 @@ function place(m, a, b) { TMP.subVectors(b, a); const len = TMP.length(); m.posi
 function tube(a, b, ra, mat, rb = ra) { const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, 1, 14), mat); place(m, a, b); return m; }
 
 /* ---------- 后期：泛光、调色、镜头光晕 ---------- */
-const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: MOB ? 2 : 4 }));
+const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: MOB ? 4 : Math.min(8, renderer.capabilities.maxSamples || 4) }));
 composer.addPass(new THREE.RenderPass(scene, camera));
 /* 把 NaN / 溢出的高光像素清理掉：否则一个坏像素会被泛光模糊扩散成整屏黑屏 */
 composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;if(any(isnan(c))||any(isinf(c))||!(c.r==c.r&&c.g==c.g&&c.b==c.b))c=vec3(0.);gl_FragColor=vec4(clamp(c,0.,48.),1.);}` })));
@@ -587,27 +589,28 @@ const vnp = (x, y, px, s) => { const xi = Math.floor(x), yi = Math.floor(y), fx 
 const fbmp = (x, y, px, s) => vnp(x, y, px, s) * .55 + vnp(x * 2, y * 2, px * 2, s + 1) * .28 + vnp(x * 4, y * 4, px * 4, s + 2) * .17;
 
 /* 地面纹理：每张 512 像素对应 6 米 */
+const TQ = MOB ? 512 : 1024; /* 地面纹理分辨率：桌面端 1024 更清晰 */
 function grassTex(lo, hi) {
-  const N = 512, n = noiseField(N, N, 6, 6, 4), m = noiseField(N, N, 24, 24, 2);
+  const N = TQ, n = noiseField(N, N, 6, 6, 4), m = noiseField(N, N, 24, 24, 2);
   const c = paint(N, N, (i, u, v, o) => { mix3(o, lo, hi, n[i] * .85 + m[i] * .3 - .08); const r = Math.random(); if (r > .94) mulo(o, 1.18); else if (r < .07) mulo(o, .72); },
     g => { for (let k = 0; k < 9000; k++) { const x = Math.random() * N, y = Math.random() * N, l = 3 + Math.random() * 7, s = .6 + Math.random() * .7, a = (Math.random() - .5) * .8; g.strokeStyle = `rgba(${lo[0] * s * 1.2 | 0},${hi[1] * s | 0},${lo[2] * s | 0},.6)`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + a * l, y - l); g.stroke(); } });
   return { map: toTex(c), normal: toTex(normalFrom(c, 1.5), true) };
 }
 TD.grass = () => grassTex([58, 104, 36], [124, 164, 64]);
 TD.moss = () => grassTex([66, 86, 52], [116, 134, 88]);
-TD.sand = () => { const N = 512, n = noiseField(N, N, 6, 6, 4), w = noiseField(N, N, 4, 4, 2); const c = paint(N, N, (i, u, v, o) => { const rip = Math.sin((v * 26 + w[i] * 4) * Math.PI * 2) * .5 + .5; mix3(o, [192, 158, 110], [236, 210, 164], n[i] * .75 + rip * .22); const r = Math.random(); if (r > .988) mulo(o, .58); else if (r > .955) mulo(o, 1.07); }); return { map: toTex(c), normal: toTex(normalFrom(c, 3), true) }; };
-TD.desert = () => { const N = 512, n = noiseField(N, N, 6, 6, 4), m = noiseField(N, N, 28, 28, 3); const c = paint(N, N, (i, u, v, o) => { mix3(o, [158, 102, 64], [214, 158, 108], n[i] * .7 + m[i] * .4 - .1); if (Math.random() > .97) mulo(o, .5 + Math.random() * .7); }, g => { for (let k = 0; k < 400; k++) { const x = Math.random() * N, y = Math.random() * N, s = 1 + Math.random() * 2.5, l = 70 + Math.random() * 90 | 0; g.fillStyle = `rgb(${l + 30},${l},${l - 20})`; g.beginPath(); g.ellipse(x, y, s, s * .7, Math.random() * 3, 0, 6.28); g.fill(); } }); return { map: toTex(c), normal: toTex(normalFrom(c, 2.5), true) }; };
-TD.snow = () => { const N = 512, n = noiseField(N, N, 5, 5, 4); const c = paint(N, N, (i, u, v, o) => { mix3(o, [200, 214, 234], [252, 253, 255], n[i] * .9 + .15); if (Math.random() > .993) o[0] = o[1] = o[2] = 255; }); return { map: toTex(c), normal: toTex(normalFrom(c, 4), true) }; };
-TD.concrete = () => { const N = 512, n = noiseField(N, N, 10, 10, 4); const c = paint(N, N, (i, u, v, o) => { const k = 70 + n[i] * 60 + (Math.random() - .5) * 26; o[0] = k * .95; o[1] = k * .94; o[2] = k * 1.05; }, g => { g.strokeStyle = 'rgba(20,20,26,.9)'; g.lineWidth = 4; g.strokeRect(0, 0, N, N); }); return { map: toTex(c), normal: toTex(normalFrom(c, 2), true) }; };
-TD.forest = () => { const N = 512, n = noiseField(N, N, 8, 8, 4); const c = paint(N, N, (i, u, v, o) => mix3(o, [70, 52, 34], [122, 94, 54], n[i]), g => { const cols = ['#b5341c', '#d8621e', '#e8a323', '#8a2a1a', '#c9b037', '#6e4a2a', '#7a7a3a']; for (let k = 0; k < 2800; k++) { g.save(); g.translate(Math.random() * N, Math.random() * N); g.rotate(Math.random() * 6.28); g.fillStyle = cols[Math.random() * cols.length | 0]; g.globalAlpha = .7 + Math.random() * .3; g.beginPath(); g.ellipse(0, 0, 3 + Math.random() * 4, 1.6 + Math.random() * 2, 0, 0, 6.28); g.fill(); g.restore(); } }); return { map: toTex(c), normal: toTex(normalFrom(c, 2), true) }; };
+TD.sand = () => { const N = TQ, n = noiseField(N, N, 6, 6, 4), w = noiseField(N, N, 4, 4, 2); const c = paint(N, N, (i, u, v, o) => { const rip = Math.sin((v * 26 + w[i] * 4) * Math.PI * 2) * .5 + .5; mix3(o, [192, 158, 110], [236, 210, 164], n[i] * .75 + rip * .22); const r = Math.random(); if (r > .988) mulo(o, .58); else if (r > .955) mulo(o, 1.07); }); return { map: toTex(c), normal: toTex(normalFrom(c, 3), true) }; };
+TD.desert = () => { const N = TQ, n = noiseField(N, N, 6, 6, 4), m = noiseField(N, N, 28, 28, 3); const c = paint(N, N, (i, u, v, o) => { mix3(o, [158, 102, 64], [214, 158, 108], n[i] * .7 + m[i] * .4 - .1); if (Math.random() > .97) mulo(o, .5 + Math.random() * .7); }, g => { for (let k = 0; k < 400; k++) { const x = Math.random() * N, y = Math.random() * N, s = 1 + Math.random() * 2.5, l = 70 + Math.random() * 90 | 0; g.fillStyle = `rgb(${l + 30},${l},${l - 20})`; g.beginPath(); g.ellipse(x, y, s, s * .7, Math.random() * 3, 0, 6.28); g.fill(); } }); return { map: toTex(c), normal: toTex(normalFrom(c, 2.5), true) }; };
+TD.snow = () => { const N = TQ, n = noiseField(N, N, 5, 5, 4); const c = paint(N, N, (i, u, v, o) => { mix3(o, [200, 214, 234], [252, 253, 255], n[i] * .9 + .15); if (Math.random() > .993) o[0] = o[1] = o[2] = 255; }); return { map: toTex(c), normal: toTex(normalFrom(c, 4), true) }; };
+TD.concrete = () => { const N = TQ, n = noiseField(N, N, 10, 10, 4); const c = paint(N, N, (i, u, v, o) => { const k = 70 + n[i] * 60 + (Math.random() - .5) * 26; o[0] = k * .95; o[1] = k * .94; o[2] = k * 1.05; }, g => { g.strokeStyle = 'rgba(20,20,26,.9)'; g.lineWidth = 4; g.strokeRect(0, 0, N, N); }); return { map: toTex(c), normal: toTex(normalFrom(c, 2), true) }; };
+TD.forest = () => { const N = TQ, n = noiseField(N, N, 8, 8, 4); const c = paint(N, N, (i, u, v, o) => mix3(o, [70, 52, 34], [122, 94, 54], n[i]), g => { const cols = ['#b5341c', '#d8621e', '#e8a323', '#8a2a1a', '#c9b037', '#6e4a2a', '#7a7a3a']; for (let k = 0; k < 2800; k++) { g.save(); g.translate(Math.random() * N, Math.random() * N); g.rotate(Math.random() * 6.28); g.fillStyle = cols[Math.random() * cols.length | 0]; g.globalAlpha = .7 + Math.random() * .3; g.beginPath(); g.ellipse(0, 0, 3 + Math.random() * 4, 1.6 + Math.random() * 2, 0, 0, 6.28); g.fill(); g.restore(); } }); return { map: toTex(c), normal: toTex(normalFrom(c, 2), true) }; };
 /* 墙面与材料 */
-TD.stoneblk = () => { const N = 512, n = noiseField(N, N, 16, 16, 3); const c = paint(N, N, (i, u, v, o) => { const row = Math.floor(v * 4), off = row % 2 ? .25 : 0, cu = (u * 2 + off) % 1, cv = (v * 4) % 1, e = Math.min(Math.min(cu, 1 - cu) * 2, Math.min(cv, 1 - cv)), id = h2(Math.floor(u * 2 + off) % 2, row, 5); let b = 118 + n[i] * 70 + (id - .5) * 46 + (Math.random() - .5) * 18; b *= .45 + .55 * smooth(0, .04, e); o[0] = b * .97; o[1] = b; o[2] = b * 1.02; }); return { map: toTex(c), normal: toTex(normalFrom(c, 3), true) }; };
-TD.plaster = () => { const N = 512, n = noiseField(N, N, 6, 6, 4), st = noiseField(N, N, 40, 3, 3); const c = paint(N, N, (i, u, v, o) => { const b = 240 - n[i] * 24 - Math.max(0, st[i] - .55) * 110 * (.4 + v * .8); o[0] = b; o[1] = b * .995; o[2] = b * .975; }, g => { const gr = g.createLinearGradient(0, N * .78, 0, N); gr.addColorStop(0, 'rgba(90,96,76,0)'); gr.addColorStop(1, 'rgba(80,92,64,.55)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }); return { map: toTex(c) }; };
+TD.stoneblk = () => { const N = TQ, n = noiseField(N, N, 16, 16, 3); const c = paint(N, N, (i, u, v, o) => { const row = Math.floor(v * 4), off = row % 2 ? .25 : 0, cu = (u * 2 + off) % 1, cv = (v * 4) % 1, e = Math.min(Math.min(cu, 1 - cu) * 2, Math.min(cv, 1 - cv)), id = h2(Math.floor(u * 2 + off) % 2, row, 5); let b = 118 + n[i] * 70 + (id - .5) * 46 + (Math.random() - .5) * 18; b *= .45 + .55 * smooth(0, .04, e); o[0] = b * .97; o[1] = b; o[2] = b * 1.02; }); return { map: toTex(c), normal: toTex(normalFrom(c, 3), true) }; };
+TD.plaster = () => { const N = TQ, n = noiseField(N, N, 6, 6, 4), st = noiseField(N, N, 40, 3, 3); const c = paint(N, N, (i, u, v, o) => { const b = 240 - n[i] * 24 - Math.max(0, st[i] - .55) * 110 * (.4 + v * .8); o[0] = b; o[1] = b * .995; o[2] = b * .975; }, g => { const gr = g.createLinearGradient(0, N * .78, 0, N); gr.addColorStop(0, 'rgba(90,96,76,0)'); gr.addColorStop(1, 'rgba(80,92,64,.55)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }); return { map: toTex(c) }; };
 TD.tiles = () => { const N = 256, n = noiseField(N, N, 8, 8, 3); const c = paint(N, N, (i, u, v, o) => { const s = Math.sin(((u * 12) % 1) * Math.PI), b = 52 + s * 46 + n[i] * 26 - ((v * 8) % 1 < .12 ? 26 : 0); o[0] = b; o[1] = b * 1.02; o[2] = b * 1.08; }); return { map: toTex(c), normal: toTex(normalFrom(c, 4), true) }; };
 TD.lattice = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e9dcc0'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#3b2617'; g.lineWidth = 7; for (let k = 0; k <= 256; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 256); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(256, k); g.stroke(); } g.lineWidth = 4; for (let k = 16; k < 128; k += 48) g.strokeRect(k, k, 256 - 2 * k, 256 - 2 * k); g.lineWidth = 18; g.strokeRect(0, 0, 256, 256); return { map: toTex(c) }; };
 TD.weave = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1b1b1d'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(120,110,90,.35)'; g.lineWidth = 2; for (let k = 0; k < 128; k += 6) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 128); g.stroke(); g.beginPath(); g.moveTo(k + 64, 0); g.lineTo(k, 128); g.stroke(); } return { map: toTex(c) }; };
-TD.rock = () => { const N = 512, n = noiseField(N, N, 6, 6, 5), m = noiseField(N, N, 20, 20, 3); const c = paint(N, N, (i, u, v, o) => { mix3(o, [96, 86, 76], [178, 164, 148], n[i] * 1.1 - .05); mulo(o, (Math.abs(m[i] - .5) < .025 ? .55 : 1) * (.9 + Math.random() * .2)); }); return { map: toTex(c), normal: toTex(normalFrom(c, 5), true) }; };
-TD.strata = () => { const N = 512, n = noiseField(N, N, 4, 4, 4), m = noiseField(N, N, 32, 32, 2), P = [[178, 88, 56], [206, 130, 82], [150, 74, 50], [226, 172, 120], [168, 100, 66], [196, 112, 70]]; const c = paint(N, N, (i, u, v, o) => { const k = v * 16 + n[i] * 2.2, f = k % 1; mix3(o, P[Math.floor(k) % 6], P[(Math.floor(k) + 1) % 6], smooth(.75, 1, f)); mulo(o, .82 + m[i] * .3); }); return { map: toTex(c), normal: toTex(normalFrom(c, 4), true) }; };
+TD.rock = () => { const N = TQ, n = noiseField(N, N, 6, 6, 5), m = noiseField(N, N, 20, 20, 3); const c = paint(N, N, (i, u, v, o) => { mix3(o, [96, 86, 76], [178, 164, 148], n[i] * 1.1 - .05); mulo(o, (Math.abs(m[i] - .5) < .025 ? .55 : 1) * (.9 + Math.random() * .2)); }); return { map: toTex(c), normal: toTex(normalFrom(c, 5), true) }; };
+TD.strata = () => { const N = TQ, n = noiseField(N, N, 4, 4, 4), m = noiseField(N, N, 32, 32, 2), P = [[178, 88, 56], [206, 130, 82], [150, 74, 50], [226, 172, 120], [168, 100, 66], [196, 112, 70]]; const c = paint(N, N, (i, u, v, o) => { const k = v * 16 + n[i] * 2.2, f = k % 1; mix3(o, P[Math.floor(k) % 6], P[(Math.floor(k) + 1) % 6], smooth(.75, 1, f)); mulo(o, .82 + m[i] * .3); }); return { map: toTex(c), normal: toTex(normalFrom(c, 4), true) }; };
 TD.bark = () => { const n = noiseField(256, 256, 24, 3, 3); const c = paint(256, 256, (i, u, v, o) => { const b = 90 + n[i] * 150; o[0] = b; o[1] = b * .95; o[2] = b * .9; }, g => { g.strokeStyle = 'rgba(20,15,10,.55)'; for (let k = 0; k < 40; k++) { const x = Math.random() * 256; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= 256; y += 16) g.lineTo(x + (Math.random() - .5) * 6, y); g.stroke(); } }); return { map: toTex(c), normal: toTex(normalFrom(c, 3), true) }; };
 TD.water = () => { const n = noiseField(256, 256, 4, 4, 5); const c = paint(256, 256, (i, u, v, o) => { o[0] = o[1] = o[2] = n[i] * 255; }); return { normal: toTex(normalFrom(c, 5), true) }; };
 TD.mist = () => { const W = 512, H = 256, n = noiseField(W, H, 6, 3, 4), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let i = 0; i < W * H; i++) { const y = Math.floor(i / W) / H; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = smooth(.3, .75, n[i]) * Math.sin(y * Math.PI) * 255; } g.putImageData(im, 0, 0); return { map: toTex(c) }; };
@@ -771,7 +774,7 @@ const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ userData: { n
 scene.add(stars);
 
 const hemi = new THREE.HemisphereLight(); scene.add(hemi);
-const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.setScalar(MOB ? 1024 : 2048);
+const sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.setScalar(MOB ? 2048 : 4096);
 { const s = sun.shadow.camera; s.left = -22; s.right = 22; s.top = 22; s.bottom = -22; s.near = 1; s.far = 160; sun.shadow.bias = -0.0004; sun.shadow.radius = 2.5; sun.shadow.normalBias = 0.03; }
 scene.add(sun, sun.target);
 
@@ -2731,7 +2734,7 @@ defScene({ key: 'yose', name: '优胜美地', en: 'Yosemite Valley', icon: '🧗
     add(S, wall(260, 230, 80, -170, -60), 700, .25); add(S, wall(200, 180, 60, -150, 280), 700, .25); add(S, wall(240, 200, 70, 190, 120), 700, .25);
     { const hd = new THREE.Group(), dome = mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI, 0, Math.PI / 2), mG, 0, 0, 0, 120, 260, 90); dome.rotation.y = Math.PI / 2; const face = mesh(G.plane, M(0xc8c4ba, { roughness: .9 }), 0, 120, 0, 180, 240, 1); hd.add(dome, face); hd.position.set(420, 0, -520); hd.userData.kind = 'granite'; add(S, hd, 900, .08); }
     K.falls(S, -20, 30, -128, 9, 190, { sp: 1.1 }); K.mist(S, -20, 26, -126, 14, 12, 0xffffff, .5, 1, 700);
-    K.water(S, -8.5, -17, 0x4a6a6a, { per: 6 }); K.rocks(S, 30, 7.5, 18, M(0xb8b4a8, { flatShading: true }), .4, 1.6, -1);
+    K.water(S, -8.5, -17, 0x4a6a6a, { per: 6 }); K.rocks(S, 30, 7.5, 18, M(0x8e8a82, { flatShading: true, roughness: .9 }), .3, 1.0, -1);
     K.forest(S, { n: 70, z0: 18, z1: 110, h: [12, 22], r: [2.2, 3.4], mats: mConifer(), cone: true, cards: 80, side: -1 }); K.forest(S, { n: 70, z0: 9, z1: 110, h: [12, 24], r: [2.2, 3.6], mats: mConifer(), cone: true, cards: 80, side: 1 });
     K.forest(S, { n: 14, z0: 9, z1: 30, h: [5, 8], r: [3, 4.5], mats: mBroad([0x6a8a3a, 0x5a7a30]), cards: 80 });
     { const mSeq = M(0x8a3a20, { roughness: .9 }); scatter(6, 200, 10, 16, (x, z) => { const t = cardTree({ h: 34, r: 5, mat: pick(mConifer()), n: 110, tr: 1.4, cone: true, bark: mSeq }); t.position.set(x, 0, z); t.userData.kind = 'sequoia'; add(S, t, 200); }); }
@@ -3123,7 +3126,7 @@ function applyEnv(i) {
   cityLight.intensity = 0;
   const p = env.part; points.visible = !p.rain; rain.visible = !!p.rain;
   if (p.rain) rGeo.setDrawRange(0, p.n * 2); else { pGeo.setDrawRange(0, p.n); points.material.color.set(p.color); points.material.size = p.size; points.material.opacity = p.op; }
-  { const g = GRADE[i]; gradeU.sat.value = g.sat; gradeU.con.value = g.con; gradeU.vig.value = g.vig; gradeU.grain.value = g.grain; gradeU.ca.value = g.ca; gradeU.sharp.value = g.sharp; gradeU.haze.value = g.haze; gradeU.sh.value.set(...g.sh); gradeU.hi.value.set(...g.hi); gradeU.flare.value = g.flare; gradeU.flareCol.value.set(g.fc); bloom.radius = g.bloom[1]; bloom.threshold = g.bloom[2]; halo.material.color.set(g.halo[0]); halo.material.opacity = g.halo[2]; }
+  { const g = GRADE[i]; gradeU.sat.value = g.sat; gradeU.con.value = g.con; gradeU.vig.value = g.vig; gradeU.grain.value = g.grain * (hd ? .5 : 1); gradeU.ca.value = g.ca * (hd ? .35 : 1); gradeU.sharp.value = g.sharp + (hd ? .12 : 0); gradeU.haze.value = g.haze; gradeU.sh.value.set(...g.sh); gradeU.hi.value.set(...g.hi); gradeU.flare.value = g.flare; gradeU.flareCol.value.set(g.fc); bloom.radius = g.bloom[1]; bloom.threshold = g.bloom[2]; halo.material.color.set(g.halo[0]); halo.material.opacity = g.halo[2]; }
   bakeEnv();
   if (audioReady) audioScene(i);
   E('sName').textContent = env.name; if (typeof prebuildNext === 'function') setTimeout(prebuildNext, 2500);
@@ -3696,7 +3699,7 @@ E('spd').oninput = e => { kmhT = +e.target.value; E('spdOut').textContent = kmhT
 toggle('bTour', on => { tour = on; sceneClock = 0; });
 toggle('bSlow', on => slow = on);
 toggle('bCine', on => document.body.classList.toggle('cine', on));
-toggle('bHD', on => { hd = on; sun.shadow.mapSize.setScalar(on ? (MOB ? 1024 : 2048) : 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } resize(); });
+toggle('bHD', on => { hd = on; { const g = GRADE[cur] || GRADE[0]; gradeU.ca.value = g.ca * (on ? .35 : 1); gradeU.grain.value = g.grain * (on ? .5 : 1); gradeU.sharp.value = g.sharp + (on ? .12 : 0); } sun.shadow.mapSize.setScalar(on ? (MOB ? 2048 : 4096) : 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } resize(); });
 const hideUI = on => { document.body.classList.toggle('hide', on); if (on) openMix(false); };
 E('bHide').onclick = () => hideUI(true); E('show').onclick = () => hideUI(false);
 E('bFull').onclick = () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch(() => { }); } catch (e) { } };
@@ -3710,7 +3713,7 @@ addEventListener('keydown', e => {
   else if (k === 'b') playSfx('bell');
   else if (k === 'm') cycleMusic();
 });
-function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio((hd ? Math.min(devicePixelRatio, MOB ? 1.5 : 2) : Math.min(devicePixelRatio, 1) * .8) * (typeof PERF === 'object' ? PERF.scale : 1)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); gradeU.aspect.value = w / h; gradeU.px.value.set(1 / (w * renderer.getPixelRatio()), 1 / (h * renderer.getPixelRatio())); document.body.classList.toggle('lowfx', !hd); }
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(hd ? HDPR() : Math.min(devicePixelRatio, 1) * .8); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); gradeU.aspect.value = w / h; gradeU.px.value.set(1 / (w * renderer.getPixelRatio()), 1 / (h * renderer.getPixelRatio())); document.body.classList.toggle('lowfx', !hd); }
 addEventListener('resize', resize);
 
 /* ================= 点击互动特效 ================= */
@@ -4661,14 +4664,12 @@ function frame(now) {
 /* ====================== 流畅度：自适应分辨率 + 自动降级 ======================
    连续卡顿时先逐级降低渲染分辨率；降到底还卡，就切到流畅模式（关泛光与调色、阴影隔帧更新）。
    帧率恢复后再把分辨率慢慢升回去。 */
-const PERF = { scale: MOB ? .85 : 1, ema: 1 / 60, t: 0, good: 0, bad: 0, n: 0, auto: true };
+const PERF = { scale: 1, ema: 1 / 60, t: 0, good: 0, bad: 0, n: 0, auto: true, hinted: false };
 function perfTick(raw) {
-  if (!PERF.auto || raw <= 0 || raw > .4 || document.hidden) return;
-  PERF.ema += (raw - PERF.ema) * .06; PERF.t += raw; if (PERF.t < 1.5) return; PERF.t = 0;
-  if (PERF.ema > 1 / 40) { PERF.good = 0;
-    if (PERF.scale > .6) { PERF.scale = Math.max(.6, PERF.scale - .12); resize(); }
-    else if (hd && ++PERF.bad >= 2) { PERF.bad = 0; PERF.scale = .85; E('bHD').click(); toast(tr('已切到流畅模式'), tr('画面有点卡，已自动降低特效；可在设置面板重新打开「高清」'), '⚡'); }
-  } else if (PERF.ema < 1 / 56) { PERF.bad = 0; if (++PERF.good >= 4 && PERF.scale < (MOB ? .9 : 1)) { PERF.good = 0; PERF.scale = Math.min(MOB ? .9 : 1, PERF.scale + .08); resize(); } }
+  /* 高清优先：不再自动降分辨率；只有持续明显卡顿时提示一次，可手动关闭「高清」 */
+  if (!PERF.auto || PERF.hinted || !hd || raw <= 0 || raw > .4 || document.hidden) return;
+  PERF.ema += (raw - PERF.ema) * .05; PERF.t += raw; if (PERF.t < 2) return; PERF.t = 0;
+  if (PERF.ema > 1 / 24) { if (++PERF.bad >= 4) { PERF.hinted = true; toast(tr('画面有点卡'), tr('当前为高清画质；如果设备吃力，可在设置面板关闭「高清」'), '⚡'); } } else PERF.bad = 0;
 }
 /* 到站后空闲时预先搭好下一站，切换时不再卡一下 */
 function prebuildNext() { const n = nextScene(cur), go = () => { try { void ENV[n].set; } catch (e) { } }; (window.requestIdleCallback || (f => setTimeout(f, 1500)))(go, { timeout: 4000 }); }
