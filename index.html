@@ -520,11 +520,11 @@ composer.addPass(new THREE.RenderPass(scene, camera));
 composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;if(any(isnan(c))||any(isinf(c))||!(c.r==c.r&&c.g==c.g&&c.b==c.b))c=vec3(0.);gl_FragColor=vec4(clamp(c,0.,48.),1.);}` })));
 const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(512, 512), .6, .6, 1); composer.addPass(bloom);
 composer.addPass(new THREE.OutputPass());
-const gradeU = { sharp: { value: .35 }, haze: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, tDiffuse: { value: null }, time: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, vig: { value: .4 }, grain: { value: .03 }, ca: { value: .005 }, pulse: { value: 0 }, sh: { value: new THREE.Vector3() }, hi: { value: new THREE.Vector3() }, sunUV: { value: new THREE.Vector2(-9, -9) }, flare: { value: 0 }, flareCol: { value: new THREE.Color() }, aspect: { value: 1 } };
+const gradeU = { sharp: { value: .35 }, haze: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, tDiffuse: { value: null }, time: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, vig: { value: .4 }, grain: { value: .03 }, ca: { value: .005 }, pulse: { value: 0 }, sh: { value: new THREE.Vector3() }, hi: { value: new THREE.Vector3() }, sunUV: { value: new THREE.Vector2(-9, -9) }, flare: { value: 0 }, flareCol: { value: new THREE.Color() }, aspect: { value: 1 }, spd: { value: 0 } };
 composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial({
   uniforms: gradeU,
   vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float time,sat,con,vig,grain,ca,pulse,flare,aspect,sharp,haze;uniform vec3 sh,hi,flareCol;uniform vec2 sunUV,px;varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float time,sat,con,vig,grain,ca,pulse,flare,aspect,sharp,haze,spd;uniform vec3 sh,hi,flareCol;uniform vec2 sunUV,px;varying vec2 vUv;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
   void main(){
     vec2 uv=vUv;
@@ -533,6 +533,7 @@ composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial({
     vec3 c0=texture2D(tDiffuse,uv).rgb;
     vec3 nb=(texture2D(tDiffuse,uv+vec2(px.x,0.)).rgb+texture2D(tDiffuse,uv-vec2(px.x,0.)).rgb+texture2D(tDiffuse,uv+vec2(0.,px.y)).rgb+texture2D(tDiffuse,uv-vec2(0.,px.y)).rgb)*.25;
     vec3 c=vec3(texture2D(tDiffuse,uv-d*ca*r2*4.).r,c0.g,texture2D(tDiffuse,uv+d*ca*r2*4.).b)+(c0-nb)*sharp;
+    if(spd>.001){float m=smoothstep(.1,.32,r2)*spd;vec3 acc=c;for(int i=1;i<7;i++){acc+=texture2D(tDiffuse,uv-d*m*.028*float(i)).rgb;}c=mix(c,acc/7.,min(.75,m*2.));}
     if(flare>0.&&sunUV.x>-.05&&sunUV.x<1.05&&sunUV.y>-.05&&sunUV.y<1.05){
       vec2 q=clamp(sunUV,.003,.997);
       vec3 sc=texture2D(tDiffuse,q).rgb+texture2D(tDiffuse,q+vec2(.004,0.)).rgb+texture2D(tDiffuse,q-vec2(.004,0.)).rgb;
@@ -3247,13 +3248,17 @@ function setCam(k) {
   document.querySelectorAll('#cams button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
   E('cName').textContent = k === 'auto' ? '自动导演 · ' + SHOTS[shot].n : SHOTS[k].n;
 }
+let SPDK = 0; const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function stepCamera(t, dt, rdt) {
   shotT += dt;
   if (mode === 'auto' && shotT > 7) { shotT = 0; autoI = (autoI + 1) % ORDER.length; shot = ORDER[autoI]; cutNext = true; E('cName').textContent = '自动导演 · ' + SHOTS[shot].n; }
-  const fov = SHOTS[shot].f(t);
+  /* 速度感：35 km/h 以上视角逐渐拉宽、画面四周出现径向动态模糊，越快越明显；中心保持清晰 */
+  SPDK += (Math.max(0, Math.min(1, (kmh - 35) / 45)) ** 1.4 * (REDUCED ? 0 : 1) - SPDK) * Math.min(1, rdt * 3);
+  gradeU.spd.value = shot === 'pov' ? SPDK * 1.2 : SPDK;
+  const fov = SHOTS[shot].f(t) + SPDK * (shot === 'pov' ? 10 : 7);
   if (shot !== 'game' && shot !== 'free') { const hz = hero.position.z; CL.z += hz * .75; CP.z += hz * .45; }
   if (shot !== 'pov' && shot !== 'game' && !document.body.classList.contains('hide')) CL.y -= .07 * CP.distanceTo(CL);
-  CP.x += Math.sin(t * 1.7) * .02; CP.y += Math.sin(t * 2.3) * .015;
+  CP.x += Math.sin(t * 1.7) * .02; CP.y += Math.sin(t * 2.3) * .015 + Math.sin(t * 29) * .012 * SPDK;
   const k = cutNext ? 1 : 1 - Math.exp(-rdt * (shot === 'free' ? 9 : 2.6)); cutNext = false;
   camera.position.lerp(CP, k); look.lerp(CL, k); camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); camera.lookAt(look);
 }
