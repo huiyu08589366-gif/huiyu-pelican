@@ -300,7 +300,7 @@ button{position:relative;overflow:hidden}
   <div class="row"><span class="lab">配乐</span><div class="chips" id="mus"></div></div>
   <div class="row tools">
     <div class="speed"><label for="spd" style="color:var(--ink-dim);font-size:12px;letter-spacing:.2em">车速</label>
-      <input id="spd" type="range" min="0" max="45" step="1" value="22"><output id="spdOut" for="spd">22 km/h</output></div>
+      <input id="spd" type="range" min="0" max="80" step="1" value="22"><output id="spdOut" for="spd">22 km/h</output></div>
     <div class="tog">
       <button id="bGame">游戏模式</button>
       <button id="bMap" title="快捷键 N">世界地图</button>
@@ -4081,7 +4081,7 @@ function hud() {
   E('gScore').textContent = GAME.score; E('gBest').textContent = Math.max(GAME.best, GAME.score); E('gDist').textContent = Math.floor(GAME.dist);
   E('gMode').textContent = MODES[GAME.mode].n; E('gTime').textContent = GAME.mode === 'time' ? Math.ceil(GAME.timeLeft) + ' 秒' : '';
   E('gTime').classList.toggle('low', GAME.mode === 'time' && GAME.timeLeft < 10);
-  E('gEnergy').style.setProperty('--e', Math.min(100, kmh / 90 * 100).toFixed(1) + '%'); E('gEnergy').classList.toggle('on', GAME.boosting); 
+  E('gEnergy').style.setProperty('--e', Math.min(100, kmh / 80 * 100).toFixed(1) + '%'); E('gEnergy').classList.toggle('on', GAME.boosting); 
   E('gLives').style.display = GAME.mode === 'classic' || GAME.mode === 'ring' ? '' : 'none';
   E('gSpeed').textContent = Math.round(kmh) + ' km/h';
   E('gLives').innerHTML = '<span class="on">♥</span>'.repeat(Math.max(0, GAME.lives)) + '<span>♥</span>'.repeat(Math.max(0, 3 - GAME.lives));
@@ -4735,7 +4735,7 @@ function hudTick(rdt, v) {
   if (!paused) { const d = v * rdt / 1000; ACHS.km += d; sessKm += d; }
   if (kmh > 79.3) ach('speed90'); if (ACHS.km > 1) ach('km1'); if (ACHS.km > 10) ach('km10');
   hudTk += rdt; if (hudTk < .1) return; hudTk = 0; if ((achSaveT += .1) > 5) { achSaveT = 0; saveAch(); }
-  const gi = gearInfo(kmh), max = GAME.on ? 90 : 50, f = Math.min(1, kmh / max);
+  const gi = gearInfo(kmh), max = 80, f = Math.min(1, kmh / max);
   E('gaSpd').textContent = Math.round(kmh); E('gaArc').style.strokeDashoffset = (1 - f * .75) * 226.2;
   E('gaArc').style.stroke = kmh > 60 ? '#5ad8ff' : '#ffb545';
   E('gaRpm').textContent = Math.round(kmh > .5 ? gi.rpm : 0); E('gaGear').textContent = `${gi.g}/5`; E('gaKm').textContent = sessKm.toFixed(2); E('gaCam').textContent = mode === 'auto' ? '自动导演' : SHOTS[mode].n;
@@ -4792,7 +4792,7 @@ function frame(now) {
   perfTick((now - last) / 1000); const rdt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (WM.open && MAP.base) { requestAnimationFrame(frame); return; }
   if (!GAME.on && !paused) {
-    if (KEYS.up || KEYS.down) { kmhT = Math.max(0, Math.min(45, kmhT + (KEYS.up - KEYS.down) * 14 * rdt)); E('spd').value = kmhT; E('spdOut').textContent = Math.round(kmhT) + ' km/h'; }
+    if (KEYS.up || KEYS.down) { kmhT = Math.max(0, Math.min(80, kmhT + (KEYS.up - KEYS.down) * 20 * rdt)); E('spd').value = kmhT; E('spdOut').textContent = Math.round(kmhT) + ' km/h'; }
     const dir = KEYS.right - KEYS.left; if (ride.tz == null) ride.tz = ride.z; ride.tz = Math.max(-2.3, Math.min(2.3, ride.tz + dir * 3 * rdt)); ride.z = sdamp(ride.z, ride.tz, ride, 'sv', .3, rdt, 5);
   }
   if (!paused) kmh += (kmhT - kmh) * Math.min(1, rdt * (GAME.boosting ? 3.2 : 2));
