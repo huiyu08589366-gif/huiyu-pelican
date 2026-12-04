@@ -233,6 +233,15 @@ button{position:relative;overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){#fade,.bar,#dock{transition:none}}
 #vehs button.na{opacity:.4;text-decoration:line-through}
+#ctlPad{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;align-items:center;gap:10px;z-index:2}
+body.started:not(.game):not(.hide) #ctlPad{display:flex}
+#ctlPad button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink,#fff);font:700 16px/1 system-ui,sans-serif;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer;touch-action:none;user-select:none}
+#ctlPad button:active,#ctlPad button.on{background:rgba(255,200,120,.35)}
+#bJump{width:58px!important;height:58px!important;font-size:18px!important}
+#ctlPad .fly{display:none;align-items:center;gap:6px}
+body.flying #ctlPad .fly{display:flex}
+@media (max-width:640px){#ctlPad{bottom:128px}#ctlPad button{width:42px;height:42px}}
+#flyAlt{min-width:48px;text-align:center;color:var(--ink,#fff);font:600 13px/1 system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -271,7 +280,8 @@ button{position:relative;overflow:hidden}
     <div><kbd>↑</kbd><kbd>↓</kbd><span>加速 / 减速（观光模式）</span></div><div><kbd>←</kbd><kbd>→</kbd><span>左右转向，车身压弯</span></div>
     <div><kbd>1</kbd>–<kbd>0</kbd><span>直达前十个场景</span></div><div><kbd>N</kbd><span>北美世界地图</span></div>
     <div><kbd>C</kbd><span>切换镜头</span></div><div><kbd>K</kbd><span>截图保存</span></div>
-    <div><kbd>B</kbd><span>按车铃</span></div><div><kbd>M</kbd><span>换配乐</span></div><div><kbd>V</kbd><span>切换座驾</span></div>
+    <div><kbd>B</kbd><span>按车铃</span></div><div><kbd>M</kbd><span>换配乐</span></div><div><kbd>V</kbd><span>切换座驾</span></div><div><kbd>J</kbd><span>跳跃（飞机：横滚）</span></div>
+    <div><kbd>W</kbd><kbd>S</kbd><span>飞行时爬升 / 俯冲，←→ 左右平移</span></div>
     <div><kbd>空格</kbd><span>暂停</span></div><div><kbd>H</kbd><span>隐藏界面</span></div>
     <div><kbd>F</kbd><span>全屏</span></div><div><kbd>?</kbd><span>本说明</span></div>
   </div>
@@ -294,6 +304,16 @@ button{position:relative;overflow:hidden}
   <div class="sp-btns"><button id="spGo" class="sp-go">开始骑行 ▶</button><button id="spMute">静音进入</button></div>
   <p class="sp-keys"><kbd>↑</kbd><kbd>↓</kbd> 加减速　<kbd>←</kbd><kbd>→</kbd> 转向　<kbd>N</kbd> 世界地图　<kbd>K</kbd> 截图　<kbd>1</kbd>–<kbd>0</kbd> 场景　<kbd>?</kbd> 帮助</p>
 </div></div>
+<div id="ctlPad" aria-label="动作">
+  <div class="fly" role="group" aria-label="飞行控制">
+    <button data-fly="up" title="爬升（W）" aria-label="爬升">▲</button>
+    <span id="flyAlt">9 m</span>
+    <button data-fly="down" title="俯冲（S）" aria-label="俯冲">▼</button>
+    <button data-fly="left" title="左移（←）" aria-label="左移">◀</button>
+    <button data-fly="right" title="右移（→）" aria-label="右移">▶</button>
+  </div>
+  <button id="bJump" title="跳跃（J）">跳</button>
+</div>
 <section id="dock" aria-label="设置面板">
   <div class="row"><span class="lab">场景</span><div class="chips" id="scenes"></div></div>
   <div class="row"><span class="lab">运镜</span><div class="chips" id="cams"></div></div>
@@ -414,7 +434,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xffffff, 60, 500);
-const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 2600);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 3400);
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -764,11 +784,12 @@ const signCan = (W, H, draw) => { const c = document.createElement('canvas'); c.
 
 /* ---------- 天空、灯光、地面 ---------- */
 const skyU = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunSize: { value: 1 }, sunDisk: { value: 1 },
-  moonDir: { value: V(0, 1, 0) }, moonCol: { value: new THREE.Color(0xf4f0e6) }, moonSize: { value: 0 }, moonPhase: { value: 0 }, milky: { value: 0 }, mwN: { value: V(.35, .55, .76).normalize() }, glowCol: { value: new THREE.Color() }, glow: { value: 0 } };
+  moonDir: { value: V(0, 1, 0) }, moonCol: { value: new THREE.Color(0xf4f0e6) }, moonSize: { value: 0 }, moonPhase: { value: 0 }, milky: { value: 0 }, mwN: { value: V(.35, .55, .76).normalize() }, glowCol: { value: new THREE.Color() }, glow: { value: 0 },
+  time: { value: 0 }, wisp: { value: 0 }, tintA: { value: new THREE.Color() }, tintB: { value: new THREE.Color() }, tint: { value: 0 } };
 const skyMat = new THREE.ShaderMaterial({
   uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader: `uniform vec3 top,mid,bot,sunDir,sunCol,moonDir,moonCol,mwN,glowCol;uniform float sunSize,sunDisk,moonSize,moonPhase,milky,glow;varying vec3 vD;
+  fragmentShader: `uniform vec3 top,mid,bot,sunDir,sunCol,moonDir,moonCol,mwN,glowCol,tintA,tintB;uniform float sunSize,sunDisk,moonSize,moonPhase,milky,glow,time,wisp,tint;varying vec3 vD;
   float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
   float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
     return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -777,13 +798,18 @@ const skyMat = new THREE.ShaderMaterial({
     vec3 c=mix(mid,top,pow(clamp(h,0.,1.),.5));
     c=mix(c,bot,smoothstep(0.,-.3,h));
     vec3 sd=normalize(sunDir);
+    if(tint>0.){float f=fbm(vec3(d.x*1.6+time*.018,d.y*2.4-time*.006,d.z*1.6-time*.013));float g2=fbm(vec3(d.xz*3.+time*.01,time*.02));
+      vec3 tc=mix(tintA,tintB,smoothstep(.32,.68,f));c+=tc*tint*(.35+.65*g2)*smoothstep(-.04,.3,h)*(1.-.6*smoothstep(.45,1.,h));}
     if(glow>0.){vec2 a=normalize(d.xz+1e-4),b=normalize(sd.xz+1e-4);float az=.35+.65*pow(max(dot(a,b),0.),3.);c+=glowCol*glow*az*exp(-abs(h-.02)*11.);}
     if(milky>0.){float bb=dot(d,normalize(mwN));float n=fbm(d*7.),n2=fbm(d*23.+3.);
       float band=exp(-bb*bb*16.)*(.35+.9*n);float lane=1.-.75*exp(-pow((bb+(n-.5)*.09)*24.,2.));
       vec3 mw=mix(vec3(.55,.6,.85),vec3(1.,.86,.7),exp(-bb*bb*60.)*n);
-      float st=step(.985,h3(floor(d*420.)))*h3(floor(d*420.)+7.);
+      float st=step(.985,h3(floor(d*420.)))*h3(floor(d*420.)+7.)*(.6+.4*sin(time*2.6+h3(floor(d*420.)+3.)*60.));
       c+=(mw*band*lane*(.55+.6*n2)*.42+vec3(st)*band*.9)*milky*smoothstep(-.02,.18,h);}
     float s=max(dot(d,sd),0.);
+    if(wisp>0.&&h>.015){vec2 uv=d.xz/(h+.08);float n=fbm(vec3(uv*.9+vec2(time*.006,time*.0025),time*.004));float n2=fbm(vec3(uv*3.1-vec2(time*.01,0.),1.7));
+      float cv=smoothstep(.4,.7,n*.75+n2*.35)*smoothstep(.015,.22,h)*(1.-smoothstep(.55,.95,h));
+      vec3 cc=c*1.25+vec3(.08)+sunCol*pow(s,5.)*.55+glowCol*glow*.5+tintA*tint*.8;c=mix(c,cc,cv*wisp);}
     float disk=smoothstep(1.-.0011*sunSize,1.-.0008*sunSize,s);
     c+=sunCol*(disk*1.4*sunDisk+pow(s,28.)*.32+pow(s,4.)*.1);
     if(moonSize>0.){vec3 md=normalize(moonDir);float ca=dot(d,md);float r=.0095*moonSize;
@@ -1172,11 +1198,27 @@ function setVehicle(k, save = true) {
   const b = VEH.built[bk]; VEH.key = key; VEH.cur = b; VEH.air = bk === 'plane';
   VEH.dx = b.dx || 0; VEH.dy = b.dy || 0; VEH.foot = b.foot || null; VEH.legs = key === 'bike' || !!b.foot; VEH.lean = b.lean ?? 1;
   VEH.alt = key === 'planeHi' ? 42 : key === 'plane' ? 9 : 0; const kz = key === 'kayak' && KAYAK[cur]; VEH.tz = kz ? kz[0] : 0; VEH.ty = kz ? kz[1] : 0;
+  document.body.classList.toggle('flying', VEH.air && !GAME.on); updFlyHud(); if (!VEH.air) ride.tz = Math.max(-2.3, Math.min(2.3, ride.tz ?? 0));
   if (VEH.air && kmhT < 45) { kmhT = 45; E('spd').value = kmhT; E('spdOut').textContent = kmhT + ' km/h'; }
   legs.forEach(l => [l.thigh, l.shin, l.knee, l.foot, l.tuft, l.fluff].forEach(o => o.visible = VEH.legs));
   if (key === 'kayak' && (GAME.on || !kz)) kayakWater().visible = true; else if (VEH.waterM) VEH.waterM.visible = false;
   vehChips();
 }
+/* 跳跃：任意座驾按 J（地面座驾也可按 W）或点屏幕上的「跳」；飞机改成一个横滚 */
+const RJ = { y: 0, vy: 0, on: false, roll: 0, land: 0 }, FLY = { up: 0, down: 0 };
+function rideJump() {
+  if (GAME.on || paused || !document.body.classList.contains('started')) return;
+  if (VEH.air) { if (RJ.roll <= 0) { RJ.roll = 1; playSfx('whoosh'); } return; }
+  if (RJ.on) return;
+  const k = VEH.key; RJ.on = true; RJ.vy = k === 'car' ? 4.4 : k === 'kayak' ? 3.4 : k === 'moto' ? 5.4 : 5.8; playSfx('jump');
+  if (k === 'kayak') fxBurst(V(hero.position.x, hero.position.y + .2, hero.position.z), 26, [0xffffff, 0xbfe8ff, 0x8ad0ff], 3, 3, -9, .9);
+}
+function stepJump(dt) {
+  if (RJ.on) { RJ.vy -= 15 * dt; RJ.y += RJ.vy * dt; if (RJ.y <= 0) { RJ.y = 0; RJ.on = false; RJ.land = 1; playSfx('pop'); const wet = VEH.key === 'kayak'; fxBurst(V(hero.position.x, hero.position.y + .1, hero.position.z), wet ? 30 : 16, wet ? [0xffffff, 0xbfe8ff, 0x8ad0ff] : [0xd8c8a8, 0xc8b898, 0xeee4d0], wet ? 3 : 2, wet ? 3 : 1.2, -8, .7); } }
+  RJ.land = Math.max(0, RJ.land - dt * 4); if (RJ.roll > 0) RJ.roll = Math.max(0, RJ.roll - dt / 1.1);
+  if (VEH.air && !GAME.on) { const dir = FLY.up - FLY.down; if (dir) { VEH.alt = Math.max(3, Math.min(90, VEH.alt + dir * 14 * dt)); updFlyHud(); } }
+}
+function updFlyHud() { const a = E('flyAlt'); if (a) a.textContent = Math.round(VEH.alt) + ' m'; }
 function vehChips() { document.querySelectorAll('#vehs button').forEach(x => { const ok = x.dataset.k === 'auto' || vehOK(x.dataset.k, cur); x.setAttribute('aria-pressed', x.dataset.k === VEH.pref); x.classList.toggle('na', !ok); x.title = ok ? '' : VEH_WHY[x.dataset.k] || ''; }); }
 VEH.yc = 0; VEH.zc = 0;
 function stepVehicle(t, dt, v) {
@@ -3752,7 +3794,9 @@ function applyEnv(i) {
   skyU.top.value.set(env.top); skyU.mid.value.set(env.mid); skyU.bot.value.set(env.bot); skyU.sunCol.value.set(env.sunCol); skyU.sunSize.value = env.sunSize; skyU.sunDir.value.set(...env.sunDir).normalize();
   { const autoM = !env.moon && env.night && new THREE.Color(env.top).getHSL({}).l < .12, mo = env.moon || (autoM ? { dir: env.sunDir, size: 2.6, phase: .25 } : null); skyU.moonSize.value = mo ? mo.size ?? 1 : 0; skyU.sunDisk.value = env.sunDisk ?? (autoM ? 0 : 1);
     if (mo) { skyU.moonDir.value.set(...mo.dir).normalize(); skyU.moonPhase.value = mo.phase ?? 0; skyU.moonCol.value.set(mo.col ?? 0xf4f0e6); }
-    skyU.milky.value = env.milky || 0; skyU.mwN.value.set(...(env.mw || [.35, .55, .76])).normalize(); skyU.glow.value = env.glow ? env.glow[1] : 0; if (env.glow) skyU.glowCol.value.set(env.glow[0]); }
+    skyU.milky.value = env.milky || 0;
+    { const sc = new THREE.Color(env.sunCol), dark = new THREE.Color(env.top).getHSL({}).l < .12, tA = env.tint ? new THREE.Color(env.tint[0]) : sc.clone().lerp(new THREE.Color(dark ? 0x6a3aff : 0xff7ab0), .45), tB = env.tint ? new THREE.Color(env.tint[1]) : new THREE.Color(env.mid).lerp(new THREE.Color(dark ? 0x20d8c0 : 0x7ad0ff), .5);
+      skyU.tintA.value.copy(tA); skyU.tintB.value.copy(tB); skyU.tint.value = env.tintK ?? (dark ? .1 : .085); skyU.wisp.value = PERF.skyLite ? 0 : env.wisp ?? (i === 8 || i === 2 ? 0 : dark ? .3 : .6); } skyU.mwN.value.set(...(env.mw || [.35, .55, .76])).normalize(); skyU.glow.value = env.glow ? env.glow[1] : 0; if (env.glow) skyU.glowCol.value.set(env.glow[0]); }
   scene.fog.color.set(env.fog); scene.fog.near = env.fn; scene.fog.far = env.ff;
   sun.color.set(env.light); sun.intensity = env.li; sun.position.copy(skyU.sunDir.value).multiplyScalar(70); sun.target.position.set(0, 0, 0);
   hemi.color.set(env.hs); hemi.groundColor.set(env.hg); hemi.intensity = env.hi * .75;
@@ -3811,9 +3855,13 @@ function stepCamera(t, dt, rdt) {
   if (shot !== 'game' && shot !== 'free') { const hz = hero.position.z; CL.z += hz * .75; CP.z += hz * .45; }
   if (shot !== 'pov' && shot !== 'game' && !document.body.classList.contains('hide')) CL.y -= .07 * CP.distanceTo(CL);
   CP.x += Math.sin(t * 1.7) * .02; CP.y += Math.sin(t * 2.3) * .015 + Math.sin(t * 29) * .012 * SPDK;
-  if (VEH.air && !GAME.on && shot !== 'free') { const hp = hero.position, hi = VEH.alt > 20; CP.set(hp.x + (hi ? -24 : -12), hp.y + (hi ? 13 : 3), hp.z + (hi ? 20 : 8)); CL.set(hp.x + (hi ? 10 : 1), hp.y + (hi ? -10 : 1.2), hp.z + (hi ? -3 : 0)); }
+  let fovA = fov;
+  if (VEH.air && !GAME.on && shot !== 'free') { /* 飞行镜头：广角、鹈鹕始终在画面中部，镜头缓慢绕飞 */
+    const hp = hero.position, hi = VEH.alt > 20, sw = Math.sin(t * .13), sw2 = Math.sin(t * .09 + 1);
+    if (hi) { CP.set(hp.x - 15 + sw * 6, hp.y + 7 + sw2 * 2.5, hp.z + 17 - sw * 5); CL.set(hp.x + 9, hp.y - 2.5, hp.z - 6); fovA = 64 + SPDK * 6; }
+    else { CP.set(hp.x - 13 + sw * 4, hp.y + 4.4 + sw2 * 1.2, hp.z + 14 - sw * 3); CL.set(hp.x + 7, hp.y + .2, hp.z - 3); fovA = 60 + SPDK * 6; } }
   const k = cutNext ? 1 : 1 - Math.exp(-rdt * (shot === 'free' ? 9 : 2.6)); cutNext = false;
-  camera.position.lerp(CP, k); look.lerp(CL, k); camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); camera.lookAt(look);
+  camera.position.lerp(CP, k); look.lerp(CL, k); camera.fov += (fovA - camera.fov) * k; camera.updateProjectionMatrix(); camera.lookAt(look);
 }
 /* 拖拽、滚轮、双指缩放 */
 const ptrs = new Map(); let pinch = 0;
@@ -4457,7 +4505,10 @@ addEventListener('keydown', e => {
   else if (k === 'b') playSfx((VEH.cur && VEH.cur.horn) || 'bell');
   else if (k === 'v') { const ks = VEH_LIST.map(x => x[0]), n = ks[(ks.indexOf(VEH.pref) + 1) % ks.length]; setVehicle(n); playSfx('pop'); toast(tr('座驾') + ' · ' + tr(VEH_LIST.find(x => x[0] === n)[1]), n === 'auto' ? tr(VEH_LIST.find(x => x[0] === VEH.key)[1]) : '', VEH_LIST.find(x => x[0] === n)[2]); }
   else if (k === 'm') cycleMusic();
+  else if (k === 'j' && !e.repeat) rideJump();
+  else if (!GAME.on && (k === 'w' || k === 's' || k === 'pageup' || k === 'pagedown')) { if (VEH.air) { if (k === 'w' || k === 'pageup') FLY.up = 1; else FLY.down = 1; e.preventDefault(); } else if (k === 'w' && !e.repeat) rideJump(); }
 });
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === 'w' || k === 'pageup') FLY.up = 0; if (k === 's' || k === 'pagedown') FLY.down = 0; });
 function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(hd ? curPR() : Math.min(devicePixelRatio, 1) * .8); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); gradeU.aspect.value = w / h; gradeU.px.value.set(1 / (w * renderer.getPixelRatio()), 1 / (h * renderer.getPixelRatio())); document.body.classList.toggle('lowfx', !hd); }
 addEventListener('resize', resize);
 
@@ -4735,6 +4786,9 @@ function exitGame() { setTimeout(() => setVehicle(VEH.pref, false), 0); GAME.on 
 E('bGame').onclick = () => { if (!document.body.classList.contains('game')) { GAME.prevKmh = kmhT; document.body.classList.add('game'); setCam('game'); } showCard('intro'); };
 E('gStart').onclick = startGame; E('gQuit').onclick = exitGame; E('gExit').onclick = exitGame;
 E('gPause').onclick = () => { paused = !paused; E('gPause').textContent = paused ? '继续' : '暂停'; };
+{ const hold = (b, on) => { const d = b.dataset.fly; b.classList.toggle('on', on); if (d === 'up') FLY.up = +on; else if (d === 'down') FLY.down = +on; else KEYS[d] = +on; };
+  document.querySelectorAll('#ctlPad [data-fly]').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(b, true); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => hold(b, false)); });
+  E('bJump').addEventListener('pointerdown', e => { e.preventDefault(); rideJump(); }); }
 const KMAP = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', arrowdown: 'down', s: 'brake', shift: 'boost' };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
@@ -5341,7 +5395,7 @@ addEventListener('keydown', e => {
 function startRide(sound) {
   if (document.body.classList.contains('started')) return; document.body.classList.add('started'); E('splash').classList.add('gone');
   if (sound) setSound(true); ach('first');
-  setTimeout(() => toast('出发！', '↑↓ 加减速 · ←→ 转向 · N 世界地图 · ? 帮助', '🐦'), 500);
+  setTimeout(() => toast('出发！', '↑↓ 加减速 · ←→ 转向 · J 跳跃 · N 世界地图 · ? 帮助', '🐦'), 500);
 }
 E('spGo').onclick = () => startRide(true); E('spMute').onclick = () => startRide(false);
 updStat();
@@ -5355,7 +5409,7 @@ function frame(now) {
   if (WM.open && MAP.base) { requestAnimationFrame(frame); return; }
   if (!GAME.on && !paused) {
     if (KEYS.up || KEYS.down) { kmhT = Math.max(0, Math.min(80, kmhT + (KEYS.up - KEYS.down) * 20 * rdt)); E('spd').value = kmhT; E('spdOut').textContent = Math.round(kmhT) + ' km/h'; }
-    const dir = KEYS.right - KEYS.left; if (ride.tz == null) ride.tz = ride.z; ride.tz = Math.max(-2.3, Math.min(2.3, ride.tz + dir * 3 * rdt)); ride.z = sdamp(ride.z, ride.tz, ride, 'sv', .3, rdt, 5);
+    const dir = KEYS.right - KEYS.left; if (ride.tz == null) ride.tz = ride.z; const zr = VEH.air ? 26 : 2.3; ride.tz = Math.max(-zr, Math.min(zr, ride.tz + dir * (VEH.air ? 11 : 3) * rdt)); ride.z = sdamp(ride.z, ride.tz, ride, 'sv', VEH.air ? .7 : .3, rdt, VEH.air ? 16 : 5);
   }
   if (!paused) kmh += (kmhT - kmh) * Math.min(1, rdt * (GAME.boosting ? 3.2 : 2));
   const dt = paused ? 0 : rdt * (slow ? .25 : 1), v = kmh / 3.6;
@@ -5366,7 +5420,8 @@ function frame(now) {
   const spin = v * dt / R; wheelR.rotation.z -= spin; wheelF.rotation.z -= spin; crankA += spin / gearInfo(kmh).ratio;
   crank.rotation.z = -crankA; pedals[0].rotation.z = pedals[1].rotation.z = crankA;
   const bob = Math.sin(crankA * 2) * .012 * Math.min(1, v / 3);
-  stepVehicle(t, dt, v); rider.position.set(VEH.dx, bob * (VEH.key === 'bike' ? 1 : .3) + VEH.dy, 0); hero.rotation.x = Math.sin(crankA) * .035 * Math.min(1, v / 3) * (VEH.key === 'bike' ? 1 : .15); { const L = GAME.on ? GAME : ride, sv = L.sv; if (GAME.on) { hero.position.z = GAME.z; hero.position.y = GAME.y; } else { hero.position.z = ride.z + VEH.zc + Math.sin(t * .5) * .35 * (1 - Math.min(1, Math.abs(ride.sv))); hero.position.y = VEH.yc; } const yaw = -Math.atan2(sv, Math.max(2.5, v)) * .9; hero.rotation.y += ((GAME.on ? 0 : Math.cos(t * .5) * .03) + yaw - hero.rotation.y) * Math.min(1, rdt * 12); L.lean = (L.lean || 0) + (Math.max(-.38, Math.min(.38, sv * Math.min(1, v / 6) * .085)) - (L.lean || 0)) * Math.min(1, rdt * 8); hero.rotation.x += L.lean * VEH.lean; }
+  stepVehicle(t, dt, v); rider.position.set(VEH.dx, bob * (VEH.key === 'bike' ? 1 : .3) + VEH.dy, 0); hero.rotation.x = Math.sin(crankA) * .035 * Math.min(1, v / 3) * (VEH.key === 'bike' ? 1 : .15); { const L = GAME.on ? GAME : ride, sv = L.sv; if (GAME.on) { hero.position.z = GAME.z; hero.position.y = GAME.y; } else { hero.position.z = ride.z + VEH.zc + Math.sin(t * .5) * .35 * (1 - Math.min(1, Math.abs(ride.sv))); hero.position.y = VEH.yc + RJ.y; } const yaw = -Math.atan2(sv, Math.max(2.5, v)) * .9; hero.rotation.y += ((GAME.on ? 0 : Math.cos(t * .5) * .03) + yaw - hero.rotation.y) * Math.min(1, rdt * 12); L.lean = (L.lean || 0) + (Math.max(-.38, Math.min(.38, sv * Math.min(1, v / 6) * .085)) - (L.lean || 0)) * Math.min(1, rdt * 8); hero.rotation.x += L.lean * VEH.lean; }
+  stepJump(rdt); if (!GAME.on) { const rk = RJ.roll > 0 ? 1 - RJ.roll : 0; hero.rotation.x += rk > 0 ? -(rk * rk * (3 - 2 * rk)) * Math.PI * 2 : 0; hero.rotation.z = RJ.on ? Math.max(-.25, Math.min(.3, RJ.vy * .05)) : -RJ.land * .06; } else hero.rotation.z = 0;
   solveLeg(legs[0], -crankA, bob); solveLeg(legs[1], -crankA + Math.PI, bob);
   neckG.rotation.z = Math.sin(crankA * 2 + .5) * .035 + Math.sin(t * .7) * .03;
   headG.rotation.y = Math.sin(t * .55) * .32 * smooth(-.2, .6, Math.sin(t * .21)); headG.rotation.z = Math.sin(t * 1.3) * .05;
@@ -5391,7 +5446,7 @@ function frame(now) {
   stepGame(dt, rdt, v, t); stepFX(rdt); hudTick(rdt, v);
 
   stepCamera(t, dt, rdt); applyShake(rdt);
-  sky.position.copy(camera.position); stars.position.copy(camera.position);
+  sky.position.copy(camera.position); stars.position.copy(camera.position); skyU.time.value = t;
   stepPulse(rdt);
   const gr = GRADE[cur];
   halo.position.copy(skyU.sunDir.value).multiplyScalar(1400).add(camera.position); halo.scale.setScalar(gr.halo[1] * (1 + PULSE.bar * .12 + PULSE.note * .1));
@@ -5420,6 +5475,7 @@ function perfTick(raw) {
     else if (sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.setScalar(2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } PERF.shadow = 2048; }
     else if (pr > PRFLOOR() + .01) { PERF.pr = Math.max(PRFLOOR(), pr - .125); PERF.cap = Math.min(PERF.cap, pr); resize(); }
     else if (!PERF.shSkip) PERF.shSkip = true;
+    else if (!PERF.skyLite) { PERF.skyLite = true; skyU.wisp.value = 0; }
     else if (!PERF.hinted && PERF.ema > 1 / 26 && ++PERF.bad >= 4) { PERF.hinted = true; toast(tr('画面有点卡'), tr('已降到屏幕原生分辨率；如果仍然吃力，可在设置面板关闭「高清」'), '⚡'); }
   } else if (PERF.ema < 1 / 56) { PERF.bad = 0; if (++PERF.good >= 6 && pr < Math.min(HDPR(), PERF.cap) - .01) { PERF.good = 0; PERF.pr = pr + .125; resize(); } }
 }
@@ -5464,6 +5520,7 @@ function setLang(l, save = true) {
 
 const I18N_DICT = {"拖动平移 · 滚轮或 ＋／－ 缩放 · 点击场景，鹈鹕会沿旅程线飞过去 · 南美洲可在开发者模式里自由设计 · N 开关地图": "Drag to pan · scroll or +/− to zoom · click a scene and the pelican flies there along the route · South America is open for design in developer mode · N toggles the map", "拖动画面旋转视角、滚轮缩放。点击动物、建筑、水面都有反馈，点天空会放烟花。车速表下方的踏频和档位会随车速自动变化，五档变速": "Drag to orbit the camera, scroll to zoom. Animals, buildings and water react to clicks; click the sky for fireworks. Cadence and gear under the speedometer follow your speed across five gears", "环境音包括海浪、鸟叫、雨声、风声等；骑行与互动包括车轮、链条、车铃，以及点击和游戏的音效": "Ambience covers waves, birdsong, rain and wind; ride sounds cover wheels, chain, bell, clicks and game effects", "开发者模式：拖动场景或地标改位置，或选择工具添加想象中的地点与线路": "Developer mode: drag scenes or landmarks to move them, or pick a tool to add imagined places and routes", "换用新版 Chrome、Edge 或 Safari 再打开试试": "Try again in a recent Chrome, Edge or Safari", "从金门大桥到巴拿马运河、从北极圈到夏威夷火山，全部实时生成": "From the Golden Gate to the Panama Canal, from the Arctic Circle to Hawaiʻi's volcanoes, all generated in real time", "这台设备的浏览器无法启动 WebGL，3D 画面显示不了": "This browser can't start WebGL, so the 3D view can't be shown", "北美洲地图：三十七个骑行场景、城市、公路、铁路、地形与植被": "Map of North America: 37 ride scenes, cities, roads, railways, terrain and vegetation", "秒内尽量多拿分。撞到障碍扣 5 秒，捡到时钟加 5 秒": " seconds to score as much as you can. Crashing costs 5 s, clocks add 5 s", "空中漂着一串金色光环，二段跳穿过去，连穿分数越来越高": "Golden rings float in the air: double-jump through them, and streaks score more and more", "一只戴头盔的白鹈鹕，骑着复古单车穿越北美的三十七个地方": "A helmeted white pelican on a vintage bike, riding through 37 places across North America", "依次点击放置公路节点，双击或 Enter 完成": "Click to place road points; double-click or Enter to finish", "依次点击放置铁路节点，双击或 Enter 完成": "Click to place rail points; double-click or Enter to finish", "中西部大平原，玉米与大豆轮作，红色谷仓与风车": "Midwest plains: corn and soy rotation, red barns and windmills", "太平洋海岸公路，地中海气候，海岸山脉直插海面": "Pacific Coast Highway: Mediterranean climate, mountains plunging into the sea", "轻点换道，按住可以自由转向，车身会跟着压弯": "Tap to change lanes, hold to steer freely; the bike leans into turns", "东海岸都市，网格街道、消防梯与曼哈顿悬日": "East Coast metropolis: street grid, fire escapes and Manhattanhenge", "刹车减速；闪电道具会自动极速冲刺 3 秒": "Brake to slow down; the lightning power-up auto-sprints for 3 s", "手机上左右拖动转向，向上滑跳跃；P 暂停": "On phones drag left/right to steer, swipe up to jump; P pauses", "个节点 · 双击或按 Enter 完成": " points · double-click or press Enter to finish", "拖动场景节点或紫色自定义地标来改变位置": "Drag scene nodes or purple custom landmarks to move them", "没有障碍，也不会结束，慢慢骑、随手捡鱼": "No obstacles, no ending: ride slowly and pick up fish", "河口水网与华人社区，想象中的江南水乡": "Delta waterways and a Chinese community, imagined as a Jiangnan water town", "阿巴拉契亚北段，温带落叶林，秋季枫红": "Northern Appalachians: deciduous forest, red maples in fall", "在空白处点击，添加一个想象中的地点": "Click an empty spot to add an imagined place", "已添加地标，可在「移动」工具下拖动": "Landmark added; drag it with the Move tool", "空格：跳跃，空中再按一次扑翅二段跳": "Space: jump, press again mid-air to flap a double jump", "鹈鹕撞得有点晕，歇一会儿再出发吧": "The pelican is a little dizzy. Rest a moment, then go again", "三条命，吃鱼、避障，看看能骑多远": "Three lives: eat fish, dodge obstacles, see how far you get", "科罗拉多高原，红岩孤峰与笔直公路": "Colorado Plateau: red buttes and a dead-straight road", "中美洲热带云雾林，金刚鹦鹉与吊桥": "Central American cloud forest: macaws and hanging bridges", "列治文 · 菲沙河三角洲（想象）": "Richmond · Fraser River delta (imagined)", "加勒比浅海珊瑚礁，海底观光长廊": "Shallow Caribbean reef with an undersea viewing tunnel", "北方针叶林与冻原交界，冬夜极光": "Where boreal forest meets tundra, with winter auroras", "暂未建成独立场景 · 点击用": "No scene of its own yet · click to try it in", "纪念碑谷 · 163 号公路": "Monument Valley · US-163", "三维场景：一只鹈鹕在骑自行车": "3D scene: a pelican riding a bicycle", "沙漠中的不夜城，霓虹灯与雨夜": "A desert city that never sleeps: neon and rainy nights", "冲刺结束，看看这回拿了多少分": "Sprint over. Let's see your score", "点击紫色的自定义地标删除它": "Click a purple custom landmark to delete it", "拉斯维加斯 · 莫哈韦沙漠": "Las Vegas · Mojave Desert", "关闭后降低分辨率，更流畅": "Turn off for lower resolution and smoother play", "按 B 摇车铃 · 配乐": "Press B to ring the bell · Music", "开发者模式中移动过的位置": "Position moved in developer mode", "墨西哥高原上的太阳金字塔": "Pyramid of the Sun on the Mexican Plateau", "当前浏览器不支持网页声音": "This browser doesn't support Web Audio", "打开世界地图，随时换场景": "Open the world map to switch scenes any time", "自定义地点（开发者模式）": "Custom place (developer mode)", "可在浏览器中打开本页再试": "Open this page in a browser and try again", "正在绘制地形、植被与农田": "Painting terrain, vegetation and farmland", "哥斯达黎加 · 蒙特维多": "Costa Rica · Monteverde", "加州一号公路 · 大苏尔": "California Highway 1 · Big Sur", "旧金山湾口的红色悬索桥": "The red suspension bridge at the mouth of SF Bay", "轻点换道，按住自由转向": "Tap to change lanes, hold to steer", "火箭发射场与大西洋海岸": "Rocket launch pads on the Atlantic coast", "每 20 秒换一个场景": "New scene every 20 s", "转向 · N 世界地图": "Steer · N world map", "南美洲 · 开发者模式": "South America · developer mode", "打开右上角「开发者」，自己设计地点与线路": "Turn on Developer (top right) to design your own places and routes", "点击画面任意处开启声音": "Click anywhere to turn on sound", "还能直接撞碎低矮障碍": "and smashes straight through low obstacles", "连续穿过 5 个光环": "Fly through 5 rings in a row", "间歇泉、热泉与野牛群": "Geysers, hot springs and bison herds", "加拿大落基山的冰川湖": "A glacial lake in the Canadian Rockies", "阿巴拉契亚南段的雾林": "Misty forests of the southern Appalachians", "已清空所有自定义内容": "All custom content cleared", "累计骑行 10 公里": "Ride 10 km in total", "跳跃，空中再按二段跳": "Jump, press again mid-air to double-jump", "佛蒙特 · 绿山山脉": "Vermont · Green Mountains", "累计收集 50 条鱼": "Collect 50 fish in total", "上一次保存还没确认完": "The last save hasn't been confirmed yet", "不限时长；冲刺时得分": "for as long as you like; sprinting scores", "佛罗里达群岛（想象）": "Florida Keys (imagined)", "玛雅金字塔与热带丛林": "Maya pyramid and tropical jungle", "连通两大洋的船闸运河": "The lock canal linking two oceans", "开启地图开发者模式": "Turn on map developer mode", "艾奥瓦 · 玉米带": "Iowa · Corn Belt", "累计骑行 1 公里": "Ride 1 km in total", "左右转向，车身压弯": "Steer left/right, the bike leans", "纽约 · 第五大道": "New York · Fifth Avenue", "亚热带湿地与短吻鳄": "Subtropical wetland and alligators", "班夫 · 路易斯湖": "Banff · Lake Louise", "点了 10 次动物": "Clicked animals 10 times", "已导出自定义内容": "Custom content exported", "这里无法保存文件": "Files can't be saved here", "花岗岩巨壁与红杉": "Granite walls and sequoias", "城墙与圣劳伦斯河": "City walls and the St. Lawrence", "换一首配乐（M）": "Next track (M)", "线路已保存，车流": "Route saved; traffic", "加拿大太平洋铁路": "Canadian Pacific Railway", "正在生成场景纹理": "Generating scene textures", "到访 5 个场景": "Visit 5 scenes", "太平洋中的火山岛": "Volcanic islands in the Pacific", "完成一局限时冲刺": "Finish a time-attack run", "收集、成就与配乐": "Collection, achievements and music", "墨西哥15号公路": "Mexican Federal Highway 15", "科罗拉多河切出的": "Carved by the Colorado River,", "减速（观光模式）": "Slow down (sightseeing)", "美加边境的大瀑布": "The great falls on the US–Canada border", "一望无际的冬小麦": "Endless winter wheat", "黑山与大平原交界": "Where the Black Hills meet the Great Plains", "列车已开始运行": "trains are now running", "育空 · 道森": "Yukon · Dawson City", "新奥尔良城市号": "City of New Orleans", "布宜诺斯艾利斯": "Buenos Aires", "第一次踏上旅程": "Start your first ride", "加拿大国道1号": "Trans-Canada Highway", "阿巴拉契亚山脉": "Appalachian Mountains", "直达前十个场景": "jump to the first ten scenes", "墨西哥北方铁路": "Ferromex Northern Line", "冻原与驯鹿迁徙": "Tundra and caribou migration", "已切到流畅模式": "Switched to smooth mode", "画面有点卡，已自动降低特效；可在设置面板重新打开「高清」": "Frames were dropping, so effects were lowered automatically. Turn HD back on in the settings panel", "世界地图（N）": "World map (N)", "打开世界地图": "Open the world map", "尼亚加拉瀑布": "Niagara Falls", "阿拉斯加铁路": "Alaska Railroad", "第一次二段跳": "First double jump", "阿拉斯加公路": "Alaska Highway", "到访全部场景": "Visit every scene", "拍下一张截图": "Take a screenshot", "极速 3 秒": "3 s top speed", "明尼阿波利斯": "Minneapolis", "累计收集的鱼": "Fish collected", "科罗拉多高原": "Colorado Plateau", "帝国建设者号": "Empire Builder", "写实建筑立面": "Realistic facades", "或按住右下角": "or hold the bottom-right", "北美骑行地图": "Ride map of the Americas", "阿塔卡马沙漠": "Atacama Desert", "鹈鹕骑行挑战": "Pelican Ride Challenge", "北美世界地图": "North America world map", "墨西哥57号": "Mexico 57", "卡纳维拉尔角": "Cape Canaveral", "俄克拉何马城": "Oklahoma City", "曼哈顿爵士": "Manhattan Jazz", "鹈鹕骑行记": "Pelican Ride", "拉什莫尔山": "Mount Rushmore", "生成式配乐": "Generative music", "魁北克古城": "Old Québec", "巴塔哥尼亚": "Patagonia", "弯道与坡道": "Curves and hills", "全屏（F）": "Fullscreen (F)", "曼哈顿大道": "Manhattan Avenue", "清空自定义": "Clear custom", "北美最高峰": "Highest peak in North America", "南 美 洲": "SOUTH AMERICA", "撞碎低障碍": "smash low obstacles", "萨克拉门托": "Sacramento", "圣安东尼奥": "San Antonio", "夏威夷火山": "Hawaiʻi Volcanoes", "墨西哥高原": "Mexican Plateau", "看地图的人": "Map Reader", "护盾挡住了": "Shield held!", "瓜达拉哈拉": "Guadalajara", "大 西 洋": "ATLANTIC", "北方针叶林": "Boreal forest", "自定义位置": "Custom location", "北 冰 洋": "ARCTIC", "危地马拉城": "Guatemala City", "杰克逊维尔": "Jacksonville", "墨 西 哥": "MEXICO", "里程（米）": "Distance (m)", "纽约曼哈顿": "Manhattan, NYC", "圣萨尔瓦多": "San Salvador", "内华达山脉": "Sierra Nevada", "的的喀喀湖": "Lake Titicaca", "阿尔伯克基": "Albuquerque", "大 平 原": "GREAT PLAINS", "开发者工具": "Developer tools", "程序化建模": "Procedural modeling", "安第斯山脉": "Andes", "蒙得维的亚": "Montevideo", "开发者模式": "Developer mode", "里约热内卢": "Rio de Janeiro", "莫哈韦沙漠": "Mojave Desert", "潘帕斯草原": "Pampas", "密西西比河": "Mississippi River", "马德雷山脉": "Sierra Madre", "亚马孙雨林": "Amazon rainforest", "雨林马林巴": "Rainforest Marimba", "拉斯维加斯": "Las Vegas", "加 拿 大": "CANADA", "位置已保存": "Position saved", "太 平 洋": "PACIFIC", "四种小游戏": "Four mini-games", "换一首配乐": "Next track", "自定义公路": "Custom road", "特奥蒂瓦坎": "Teotihuacan", "费尔班克斯": "Fairbanks", "骑行与互动": "Ride & interaction", "加拿大地盾": "Canadian Shield", "巴拿马运河": "Panama Canal", "石膏白沙丘": "Gypsum dunes", "堪萨斯麦田": "Kansas Wheat", "海岸星光号": "Coast Starlight", "自定义铁路": "Custom railway", "截图（K）": "Screenshot (K)", "已保存截图": "Screenshot saved", "太平洋铁路": "Pacific Railroad", "哈利法克斯": "Halifax", "导出已取消": "Export cancelled", "落基山脉": "Rocky Mountains", "中央谷地": "Central Valley", "你在这里": "You are here", "连穿光环": "Ring streak", "限时冲刺": "Time Attack", "隐藏界面": "Hide UI", "加勒比海": "Caribbean Sea", "钢琴抒情": "Piano Ballad", "想象铁路": "Imagined railway", "剩余生命": "Lives left", "低角仰拍": "Low angle", "游戏状态": "Game status", "堪萨斯城": "Kansas City", "体验场景": "Scene to use", "悠闲骑行": "Leisure Ride", "场景轮播": "Scene tour", "迪纳利山": "Denali", "城市大道": "City boulevard", "选择玩法": "Choose a mode", "笔直大道": "Straight road", "稍等再试": "Try again shortly", "退出游戏": "Quit game", "金门大桥": "Golden Gate", "旅程结束": "Ride over", "田园民谣": "Country Folk", "冲刺撞碎": "Smashed", "仙人掌花": "Cactus flower", "埃德蒙顿": "Edmonton", "成就解锁": "Achievement unlocked", "绘制铁路": "Draw railway", "风驰电掣": "Speed Demon", "截图保存": "Save screenshot", "怀特霍斯": "Whitehorse", "热带雨林": "Rainforest", "光环飞跃": "Ring Flight", "冲刺完成": "Sprint Finisher", "鹈鹕起飞": "Liftoff", "复位视图": "Reset view", "想象公路": "Imagined road", "想象之地": "Imagined place", "侧面跟拍": "Side tracking", "坎昆公路": "Cancún highway", "今晚有雨": "Rain tonight", "环游北美": "Grand Tour", "海岸日落": "Coastal Sunset", "乌斯怀亚": "Ushuaia", "埃莫西约": "Hermosillo", "删除地标": "Delete landmark", "泛美公路": "Pan-American Highway", "越肩视角": "Over the shoulder", "开始骑行": "Start riding", "配乐关闭": "Music off", "骑行仪表": "Ride gauges", "世界地图": "World map", "墨西哥湾": "Gulf of Mexico", "墨西哥城": "Mexico City", "动物之友": "Animal Friend", "返回观光": "Back to sightseeing", "按住加速": "Hold to boost", "航线航运": "Flights & shipping", "沙漠公路": "Desert Highway", "点击前往": "Click to go", "马萨特兰": "Mazatlán", "添加地标": "Add landmark", "自由拖拽": "Free drag", "圣路易斯": "St. Louis", "经典捕鱼": "Classic Fishing", "穿针引线": "Threading the Needle", "随场景）": "follows scene)", "巴拿马城": "Panama City", "显示面板": "Show panel", "安克雷奇": "Anchorage", "巴西高原": "Brazilian Highlands", "成就系统": "Achievements", "游戏模式": "Game mode", "雪原极光": "Aurora Snowfield", "头部特写": "Close-up", "小试身手": "First Steps", "鹈鹕捕鱼": "Pelican Fishing", "恢复默认": "Restore defaults", "田间坡路": "Farm hills", "优胜美地": "Yosemite", "双倍得分": "Double score", "奇琴伊察": "Chichén Itzá", "亚特兰大": "Atlanta", "静音进入": "Enter muted", "黄石公园": "Yellowstone", "西部公路": "Western highway", "长途骑士": "Long-Distance Rider", "大沼泽地": "Everglades", "自动导演": "Auto director", "圣地亚哥": "Santiago", "纳什维尔": "Nashville", "夜市美食": "Night market eats", "隐藏面板": "Hide panel", "波萨诺瓦": "Bossa Nova", "欢迎光临": "Welcome", "设置面板": "Settings panel", "航拍盘旋": "Drone orbit", "查看成就": "View achievements", "林间弯道": "Forest curves", "江南水乡": "Water Town", "萨尔瓦多": "Salvador", "合成音效": "Synthesized sound", "蜿蜒弯道": "Winding", "霓虹夜城": "Neon Night City", "渔获满篮": "Full Basket", "操作说明": "Controls", "雪原缓坡": "Snowfield slopes", "巴西利亚": "Brasília", "荒漠长坡": "Desert grades", "绘制公路": "Draw road", "埃尔帕索": "El Paso", "游戏视角": "Game camera", "滨海弯道": "Seaside curves", "东北走廊": "Northeast Corridor", "新奥尔良": "New Orleans", "海底隧道": "Undersea Tunnel", "起伏丘陵": "Rolling hills", "电影黑边": "Letterbox", "盘山公路": "Mountain switchbacks", "五地游客": "Explorer", "圣菲铁路": "Santa Fe Railway", "田园晴空": "Sunny Farmland", "跨海公路": "Overseas Highway", "秋日山路": "Autumn Mountain Road", "切换镜头": "Switch camera", "开始游戏": "Start game", "滑动变焦": "Dolly zoom", "卡尔加里": "Calgary", "沿河弯道": "Riverside curves", "克利夫兰": "Cleveland", "哈德逊湾": "Hudson Bay", "海底长廊": "Undersea gallery", "加拉加斯": "Caracas", "椰子冷饮": "Coconut drinks", "蒙特利尔": "Montréal", "再来一局": "Play again", "温尼伯": "Winnipeg", "盐湖城": "Salt Lake City", "迈阿密": "Miami", "随场景": "Follows scene", "温哥华": "Vancouver", "针叶林": "Conifer forest", "已放置": "Placed", "阔叶林": "Broadleaf forest", "环境音": "Ambience", "西雅图": "Seattle", "便利店": "Convenience store", "旧金山": "San Francisco", "马那瓜": "Managua", "换配乐": "Next track", "圣保罗": "São Paulo", "达拉斯": "Dallas", "波特兰": "Portland", "魁北克": "Québec", "中国风": "Chinese Folk", "库斯科": "Cusco", "按车铃": "Ring bell", "华盛顿": "Washington", "大峡谷": "Grand Canyon", "波哥大": "Bogotá", "摄影师": "Photographer", "深峡谷": "deep canyon", "百吉饼": "Bagel", "奥马哈": "Omaha", "布法罗": "Buffalo", "知道了": "Got it", "玉米带": "Corn Belt", "芝加哥": "Chicago", "圣何塞": "San José", "五大湖": "Great Lakes", "亚松森": "Asunción", "大雾山": "Great Smoky Mountains", "八音盒": "Music Box", "快捷键": "Shortcuts", "最高分": "Best", "蒂华纳": "Tijuana", "本说明": "this help", "格陵兰": "Greenland", "休斯敦": "Houston", "底特律": "Detroit", "多伦多": "Toronto", "时间到": "Time's up", "总音量": "Master volume", "加减速": "Speed up / down", "蒙特雷": "Monterrey", "冻 原": "TUNDRA", "合成波": "Synthwave", "霓虹星": "Neon star", "渥太华": "Ottawa", "凤凰城": "Phoenix", "拉巴斯": "La Paz", "造梦师": "Dreamweaver", "里贾纳": "Regina", "北极圈": "Arctic Circle", "美 国": "USA", "慢动作": "Slow motion", "洛杉矶": "Los Angeles", "马瑙斯": "Manaus", "冲刺到": "Sprint to", "新纪录": "New record", "哈瓦那": "Havana", "小麦带": "Wheat Belt", "白令海": "Bering Sea", "波士顿": "Boston", "圣迭戈": "San Diego", "好味道": "Tasty", "麦德林": "Medellín", "孟菲斯": "Memphis", "冰雪": "Ice & snow", "山地": "Mountains", "取消": "Cancel", "冻原": "Tundra", "运镜": "Camera", "城市": "Cities", "拉面": "Ramen", "踏频": "Cadence", "保存": "Save", "缩放": "Zoom", "里程": "Distance", "荒漠": "Desert", "旅馆": "Hotel", "连击": "Combo", "成就": "Achievements", "农田": "Farmland", "体验": "Try", "光环": "Rings", "图标": "Icon", "枫叶": "Maple leaf", "场景": "Scenes", "草原": "Grassland", "得分": "Score", "帮助": "Help", "当前": "Now", "旅程": "Journey", "基多": "Quito", "混音": "Mix", "护盾": "Shield", "路线": "Route", "最高": "Best", "寿司": "Sushi", "镜头": "Camera", "药房": "Pharmacy", "环绕": "Orbit", "倍率": "Multiplier", "铁路": "Railways", "公路": "Roads", "高清": "HD", "宝物": "Treasures", "纽约": "New York", "坎昆": "Cancún", "白沙": "White Sands", "甜品": "Desserts", "档位": "Gear", "灯笼": "Lantern", "尾随": "Chase", "书店": "Books", "香蕉": "Banana", "连穿": "Streak", "工具": "Tools", "利马": "Lima", "车速": "Speed", "北纬": "Lat", "冰晶": "Ice crystal", "转向": "Steer", "地标": "Landmarks", "出发": "Go", "地图": "Map", "注记": "Labels", "动态": "Motion", "花店": "Florist", "前往": "Heading to", "咖啡": "Coffee", "冲到": "Reach", "加速": "Boost", "费城": "Philadelphia", "撞碎": "Smash", "里诺": "Reno", "图层": "Layers", "磁铁": "Magnet", "关闭": "Close", "缩小": "Zoom out", "首都": "capital", "酒吧": "Bar", "刹车": "Brake", "断了": "Broken!", "配乐": "Music", "放大": "Zoom in", "暂停": "Pause", "截图": "Screenshot", "苹果": "Apple", "贝壳": "Shell", "导出": "Export", "移动": "Move", "名称": "Name", "抵达": "Arrived", "茶室": "Tea house", "珍珠": "Pearl", "继续": "Resume", "丹佛": "Denver", "空格": "Space", "声音": "Sound", "全屏": "Fullscreen", "秒": " s", "分": " pts", "米": " m", "鱼": "Fish", "嘎": "Squawk", "山地蓝草": "Mountain Bluegrass", "三角洲蓝调": "Delta Blues", "夏威夷尤克里里": "Hawaiian Ukulele", "墨西哥街头": "Mariachi Street", "极地氛围": "Polar Ambient", "壮丽史诗": "Epic Vista", "法式手风琴": "French Musette", "太空航线": "Space Coast", "座驾": "Ride", "自行车": "Bicycle", "复古摩托": "Café racer", "电动滑板车": "E-scooter", "敞篷车": "Roadster", "皮划艇": "Kayak", "切换座驾": "Switch vehicle", "低空飞行": "Low flight", "高空俯瞰": "High overview", "这里用不了": "Not available here", "这里没有可以划船的水面": "No water to paddle here", "海底隧道和曼哈顿街区上空不能低飞": "No flying in the undersea tunnel or over Manhattan streets", "这里是步行或单车区域": "Pedestrian and bike zone"};
 
+i18nAdd({ "跳跃（飞机：横滚）": "Jump (plane: barrel roll)", "飞行时爬升 / 俯冲，←→ 左右平移": "Climb / dive while flying; ←→ slide sideways", "J 跳跃": "J jump", "跳跃（J）": "Jump (J)", "爬升（W）": "Climb (W)", "俯冲（S）": "Dive (S)", "左移（←）": "Left (←)", "右移（→）": "Right (→)", "飞行控制": "Flight controls" });
 { const NS = {}; NEWSC.forEach(d => { NS[d.name] = d.en; NS[d.geo[2]] = d.geo[4]; NS[d.geo[3]] = d.geo[5]; NS[d.route.n] = d.route.en; }); i18nAdd(NS); i18nAdd(I18N_DICT); }
 { const b = document.createElement('button'); b.id = 'tLang'; b.dataset.noi18n = ''; b.innerHTML = '<span style="font:700 12px/1 system-ui">EN</span>'; b.onclick = () => setLang(I18N.lang === 'en' ? 'zh' : 'en'); E('toolbar').prepend(b); }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) { mode = 'side'; E('bSlow').click(); }
@@ -5471,7 +5528,7 @@ applyEnv(0); setCam(mode); resize();
 { let vp = 'auto'; try { vp = localStorage.getItem('pelican-veh') || 'auto'; } catch (e) { } if (!VEH_LIST.some(x => x[0] === vp)) vp = 'auto'; VEH.pref = vp; setVehicle(vp, false); }
 { let l = null; try { l = localStorage.getItem('pelican-lang'); } catch (e) { } if (!l) l = /^zh/i.test(navigator.language || '') ? 'zh' : 'en'; if (l === 'en') setLang('en', false); else { const b = E('tLang'); b.title = 'Switch to English'; } }
 /* 调试：网址带 ?debug 时暴露内部对象，便于测帧耗时 */
-if (location.search.includes('debug')) window.__pel = { THREE, renderer, scene, camera, composer, ENV, applyEnv, setCam, PERF, resize, curPR, get cur() { return cur; } };
+if (location.search.includes('debug')) window.__pel = { THREE, renderer, scene, camera, composer, ENV, applyEnv, setCam, PERF, resize, curPR, hero, VEH, RJ, rideJump, skyU, get cur() { return cur; } };
 requestAnimationFrame(frame);
 </script>
 </body>
