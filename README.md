@@ -1,6 +1,6 @@
 # 鹈鹕骑行记 · Pelican on a Bike
 
-一只戴头盔的白鹈鹕，骑着复古单车穿越北美的十个地方：海岸、平原、霓虹、极光、江南水乡、秋日山路、沙漠、雨林、海底隧道和曼哈顿。画面、音效与配乐全部在浏览器里实时生成。
+一只戴头盔的白鹈鹕，骑着复古单车穿越北美的三十七个地方：从海岸、平原、霓虹都市到红杉林、纪念碑谷的银河夜空。画面、音效与配乐全部在浏览器里实时生成。
 
 - 在线体验：https://huiyu08589366-gif.github.io/huiyu-pelican/
 - 技术：Three.js（WebGL）、Web Audio，无外部图片与音频素材
@@ -18,7 +18,21 @@ python3 -m http.server 8000
 # 然后打开 http://localhost:8000
 ```
 
+## 新场景与天空（2026 年 12 月 · 第二批）
+- 新增 6 个场景，城市与自然各半，共 37 个：
+  - 🗼 **西雅图**（暮色）：隔艾略特湾看天际线、太空针塔、摩天轮与港口吊机；粉色雷尼尔雪山旁升起满月，湾里有虎鲸、海豹、渡轮
+  - 🌸 **华盛顿樱花**（日出）：潮汐湖畔的染井吉野樱、花瓣飘落，杰斐逊纪念堂、华盛顿纪念碑与国会大厦穹顶，脚踏船、野鸭和加拿大雁
+  - 🌴 **迈阿密南滩**（蓝调时刻）：粉、薄荷、柠檬色装饰艺术酒店与霓虹招牌、复古敞篷车、椰子树、彩色救生员塔，晚霞上一弯新月
+  - 🌌 **纪念碑谷**（天文暮光）：红砂岩"手套"孤峰剪影、银河拱起、流星、纳瓦霍泥盖木屋与营火、马群和郊狼
+  - 🌲 **红杉海岸**（晨雾）：百米红杉、林冠光束、剑蕨与苔藓倒木、罗斯福马鹿、香蕉蛞蝓
+  - ⛰️ **大提顿**（日出）：被朝阳染成粉金色的锯齿群峰与西沉的残月、摩门街老谷仓、金色白杨林、野牛、驼鹿、叉角羚
+- 天空升级：带圆缺和月海纹理的月亮、银河、地平线余晖、彩色星星；原有夜景（霓虹夜城、雪原极光）也自动换上月亮
+- 流畅度：新场景合并材质与远处树林以减少绘制调用；画质自适应新增"阴影 4096→2048"和"阴影隔帧更新"两档，先降阴影再降分辨率
+
 ## What's new (Dec 2026)
+- 6 more scenes (37 in total): Seattle at dusk, Washington cherry blossoms at sunrise, Miami South Beach at blue hour, Monument Valley under the Milky Way, the Redwood Coast in morning fog, and Grand Teton alpenglow
+- Sky upgrade: a moon with phases and maria, the Milky Way, horizon afterglow and coloured stars
+- Smoother HD: shared materials and merged distant groves in the new scenes; adaptive quality now lowers shadow resolution and shadow update rate before dropping resolution
 - 31 ride scenes: Golden Gate, Yosemite, Grand Canyon, White Sands, Kansas wheat, Badlands, Yellowstone, Lake Louise, Denali, Arctic Circle, Great Lakes, Niagara, Old Québec, Great Smoky Mountains, Mississippi River, Everglades, Cape Canaveral, Hawaiʻi Volcanoes, Teotihuacan, Chichén Itzá, Panama Canal and more
 - English / 中文 toggle (top-right toolbar); defaults to the browser language
 - The map now covers South America as a developer-mode sandbox you can design yourself
